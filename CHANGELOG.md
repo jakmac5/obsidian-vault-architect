@@ -12,9 +12,9 @@ First public release.
 - Drafts in the Inbox: new notes default to `Inbox/`, the core Unique note creator makes `YYYY-MM-DD HHmm` drafts from the `Draft` template, and `in_progress: true` keeps the agent off a draft still being written.
 - Summary note at the end of every run: what changed and why, how to use it, and proposed updates to agent instruction files (`CLAUDE.md`, `AGENTS.md`, …) that mention the vault.
 - Agent layer assets: `CLAUDE.md`, capture and weekly review skills, read-only extractor and verifier subagents.
-- Scripts (Python 3.9+, stdlib only): `check_vault.py` (links, headings, YAML, routing properties, placeholders; Resources notes may leave `area` empty), `loss_check.py`, `excalidraw.py`.
+- Scripts (Python 3.9+, stdlib only): `check_vault.py` (links, headings, YAML, routing properties, placeholders; Resources notes may leave `area` empty), `loss_check.py` (exit 2 when it cannot run, so a git error never reads as "0 lost"), `excalidraw.py`.
 - `obsidian-vault-architect-word` skill: the same vault for owners used to Word, in plain words, with `word_setup.py` (Live Preview, Editing Toolbar, ribbon, Templates) and a How to use note.
-- Claude Code plugin marketplace manifest, tests, and CI on Linux and Windows, including the official Agent Skills validator.
+- Claude Code plugin marketplace manifest, tests, and CI on Linux, Windows and macOS (Python 3.9 and 3.14, Bases syntax checked with PyYAML), including the official Agent Skills validator.
 - `examples/demo-vault`: a vault built from the assets with fictional data, checked in CI; screenshot in `docs/`.
 - Frontmatter strictly per the Agent Skills spec; the descriptions limit use to explicit requests.
 - `vault.css`: dashboard card grid and area callouts that keep their colours in the default theme and in themes that read RGB triplets.

@@ -4,37 +4,61 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    name: test (${{ matrix.os }}, Python ${{ matrix.python }})
+    name: test (${{ matrix.os }}, Python ${{ matrix.python }}${{ matrix.yaml && ', PyYAML' || '' }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.9", "3.13"]
+        # Newest Python with PyYAML (adds the Bases syntax check) on every OS,
+        # plus the oldest supported Python, stdlib only, as the scripts promise.
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.14"]
+        yaml: [true]
+        include:
+          - os: ubuntu-24.04 # ubuntu-latest no longer ships Python 3.9
+            python: "3.9"
+            yaml: false
+          - os: windows-latest
+            python: "3.9"
+            yaml: false
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ matrix.python }}
+      - name: Install PyYAML
+        if: matrix.yaml
+        run: python -m pip install pyyaml
       - name: Tests (skill spec, packaging, scripts)
         run: python -m unittest discover -s tests -v
 
   spec:
     name: Agent Skills spec (skills-ref)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
         with:
-          python-version: "3.12"
-      - run: pip install skills-ref
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install skills-ref==0.1.1
       - name: Validate every skill
         run: for s in skills/*/; do agentskills validate "$s"; done

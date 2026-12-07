@@ -9,6 +9,9 @@ Prints every URL, `inline code` span and number present before and missing now
 (a code span counts as kept when its text still appears anywhere, e.g. in a property).
 Each one is either a real loss to restore, or a deliberate removal you name in the report.
 Drawings (.excalidraw.md) and .obsidian are ignored.
+
+Exit codes: 0 nothing lost, 1 something lost, 2 the check could not run (git error,
+unknown revision, no notes found at that revision).
 """
 import os
 import re
@@ -24,8 +27,16 @@ PATTERNS = {
 }
 
 
+def fail(message):
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(2)  # 2, not 1: a check that could not run must never look like "0 lost"
+
+
 def git(args, cwd):
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8").stdout
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        fail(f"git {' '.join(args)}: {r.stderr.strip() or 'exit ' + str(r.returncode)}")
+    return r.stdout
 
 
 def wanted(path):
@@ -37,16 +48,24 @@ def main():
         print(__doc__)
         sys.exit(2)
     vault, rev = os.path.abspath(sys.argv[1]), sys.argv[2]
+    if not os.path.isdir(vault):
+        fail(f"not a folder: {vault}")
     top = git(["rev-parse", "--show-toplevel"], vault).strip()
-    if not top:
-        sys.exit("not inside a git repository")
-    prefix = os.path.relpath(vault, top).replace(os.sep, "/")
-    prefix = "" if prefix == "." else prefix + "/"
+    # Ask git for the vault's place in the repo: a relpath against `top` breaks when the
+    # two spellings differ (Windows 8.3 short names, letter case, macOS /var -> /private/var).
+    prefix = git(["rev-parse", "--show-prefix"], vault).strip()
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"], cwd=vault,
+                      capture_output=True).returncode:
+        fail(f"no such revision: {rev}")
     before = ""
+    notes = 0
     listing = git(["ls-tree", "-r", "-z", "--name-only", rev, "--", prefix or "."], top)
     for f in listing.split("\0"):  # -z: raw paths, no quoting of non-ASCII names
         if f and wanted(f):
             before += git(["show", f"{rev}:{f}"], top) + "\n"
+            notes += 1
+    if not notes:
+        fail(f"no notes under '{prefix or '.'}' at {rev}: wrong vault folder or revision?")
     after = ""
     for root, dirs, files in os.walk(vault):
         dirs[:] = [d for d in dirs if d not in {".obsidian", ".trash", ".git"}]

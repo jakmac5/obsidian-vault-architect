@@ -141,6 +141,28 @@ class LossCheck(VaultCase):
         self.assertIn("https://example.com/perf", out)
         self.assertIn("1.2", out)
 
+    def test_unknown_revision_is_an_error_not_a_pass(self):
+        code, out = run(os.path.join(BASE, "loss_check.py"), self.vault, "NO-SUCH-REV", cwd=self.tmp)
+        self.assertEqual(code, 2, out)
+
+    def test_folder_without_notes_at_revision_is_an_error(self):
+        empty = os.path.join(self.tmp, "empty")
+        os.makedirs(empty)
+        code, out = run(os.path.join(BASE, "loss_check.py"), empty, "HEAD", cwd=self.tmp)
+        self.assertEqual(code, 2, out)
+
+    def test_vault_path_spelled_differently_from_git(self):
+        # Windows short (8.3) names, letter case or a symlinked temp dir (macOS /var) must
+        # not hide losses; the vault's place in the repo has to come from git itself.
+        other = self.vault.upper() if os.name == "nt" else None
+        if os.name != "nt":
+            other = os.path.join(self.tmp, "vault-link")
+            os.symlink(self.vault, other)
+        self.write("Areas/Web/Small pages load faster.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Small pages load faster\n")
+        code, out = run(os.path.join(BASE, "loss_check.py"), other, "HEAD", cwd=self.tmp)
+        self.assertEqual(code, 1, out)
+        self.assertIn("https://example.com/perf", out)
+
 
 class Excalidraw(VaultCase):
     def draw(self, link):
