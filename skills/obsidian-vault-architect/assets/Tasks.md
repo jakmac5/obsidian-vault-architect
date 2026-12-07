@@ -2,7 +2,7 @@
 type: tasks
 tags:
   - tasks
-updated: {{today}}
+updated: "{{today}}"
 ---
 # Tasks
 

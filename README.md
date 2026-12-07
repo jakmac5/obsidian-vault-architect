@@ -95,8 +95,11 @@ Copy both folders from `skills/` into `~/.claude/skills/` (all projects) or `<pr
 Open Claude Code in the folder that holds, or will hold, your vault, and run:
 
 ```text
-/obsidian-vault-architect
+/obsidian-vault-architect:obsidian-vault-architect        # installed as a Claude Code plugin
+/obsidian-vault-architect                                 # installed with the skills CLI or copied by hand
 ```
+
+Use the `obsidian-vault-architect-word` skill instead for an owner who knows Word and wants plain words and a Word-like editor.
 
 The skill offers to install its companions, the official [obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills) (`obsidian-markdown`, `obsidian-bases`, optional `obsidian-cli`). For drawings, install the *Excalidraw* community plugin in Obsidian. When it finishes, open the summary note at the top of the Inbox list on Start.
 

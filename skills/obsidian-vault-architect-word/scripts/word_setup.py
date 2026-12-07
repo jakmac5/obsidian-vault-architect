@@ -25,8 +25,11 @@ verified from files; tell the owner what to click).
 import argparse
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -37,6 +40,9 @@ CORE_ON = ["templates", "switcher", "graph", "command-palette"]
 RIBBON_SHOWN = ["switcher", "graph", "templates", "command-palette", "canvas", "bases"]
 REGISTRY = "https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/community-plugins.json"
 RELEASE = "https://github.com/{repo}/releases/latest/download/{name}"
+PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")  # Obsidian plugin ids; also keeps the path inside plugins/
+REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+NEEDED = ("main.js", "manifest.json")  # a plugin counts as installed only when both are there
 
 
 def load(path, default):
@@ -92,13 +98,21 @@ def parse_plugins(extra):
     plugins = dict(PLUGINS)
     for item in extra:
         pid, _, repo = item.partition("=")
+        if not PLUGIN_ID.match(pid):
+            sys.exit(f"not a plugin id: {pid!r} (lowercase letters, digits and dashes)")
+        if repo and not REPO.match(repo):
+            sys.exit(f"not a GitHub repo: {repo!r} (owner/repo)")
         plugins.setdefault(pid, repo or None)
     return plugins
 
 
+def installed(cfg, plugin_id):
+    return all(os.path.isfile(os.path.join(cfg, "plugins", plugin_id, n)) for n in NEEDED)
+
+
 def download_plugin(cfg, plugin_id, repo, registry_cache):
     target = os.path.join(cfg, "plugins", plugin_id)
-    if os.path.exists(os.path.join(target, "main.js")):
+    if installed(cfg, plugin_id):
         return f"kept     {plugin_id} (already installed)"
     if not repo:
         if not registry_cache:
@@ -108,18 +122,27 @@ def download_plugin(cfg, plugin_id, repo, registry_cache):
         if not entry:
             raise RuntimeError(f"{plugin_id} is not in the community plugin list; pass {plugin_id}=owner/repo")
         repo = entry["repo"]
-    os.makedirs(target, exist_ok=True)
-    for name, required in (("main.js", True), ("manifest.json", True), ("styles.css", False)):
-        url = RELEASE.format(repo=repo, name=name)
-        try:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                data = r.read()
-        except Exception:
-            if required:
-                raise
-            continue
-        with open(os.path.join(target, name), "wb") as f:
-            f.write(data)
+        if not REPO.match(repo):
+            raise RuntimeError(f"unexpected repo in the community list: {repo!r}")
+    # Download everything first, copy after: a download that fails halfway must not leave
+    # a half-installed plugin that the next run would keep as "already installed".
+    with tempfile.TemporaryDirectory() as tmp:
+        got = []
+        for name, required in (("main.js", True), ("manifest.json", True), ("styles.css", False)):
+            url = RELEASE.format(repo=repo, name=name)
+            try:
+                with urllib.request.urlopen(url, timeout=60) as r:
+                    data = r.read()
+            except Exception:
+                if required:
+                    raise
+                continue
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(data)
+            got.append(name)
+        os.makedirs(target, exist_ok=True)
+        for name in got:
+            shutil.copyfile(os.path.join(tmp, name), os.path.join(target, name))
     return f"installed {plugin_id} from {repo}"
 
 
@@ -209,12 +232,11 @@ def check(vault, plugins):
         report(not any(s.get("source") is True for s in markdown_leaves(ws)), "no tab reopens in Source mode")
     community = load(os.path.join(cfg, "community-plugins.json"), [])
     for pid in parse_plugins(plugins):
-        installed = all(os.path.exists(os.path.join(cfg, "plugins", pid, n)) for n in ("main.js", "manifest.json"))
-        report(installed and pid in community, f"plugin {pid} installed and enabled")
+        report(installed(cfg, pid) and pid in community, f"plugin {pid} installed and enabled")
     lines.append("MANUAL  owner trusts the vault author / turns on community plugins on first open")
     lines.append("MANUAL  owner sees the toolbar above the note and the button bar on the left")
     print("\n".join(lines))
-    return 1 if any(l.startswith("FAIL") for l in lines) else 0
+    return 1 if any(line.startswith("FAIL") for line in lines) else 0
 
 
 def main():

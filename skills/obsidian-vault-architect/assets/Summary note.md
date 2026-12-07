@@ -1,6 +1,6 @@
 ---
 waiting: owner
-updated: {{today}}
+updated: "{{today}}"
 ---
 # Vault changes {{today}}
 

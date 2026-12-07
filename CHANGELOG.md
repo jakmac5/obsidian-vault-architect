@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- `check_vault.py`: block references (`[[note#^id]]`) are no longer reported as missing headings; heading links are compared ignoring case, as Obsidian does, and `[[note#A#B]]` checks subheading B; a note with a byte order mark keeps its frontmatter; a note that is not UTF-8 is reported as `ENCODING` instead of crashing the check.
+- `check_vault.py` and `excalidraw.py check` exit with 2 when the vault folder does not exist, so a typo in the path no longer reads as a clean vault.
+- `word_setup.py`: a plugin counts as installed only with both `main.js` and `manifest.json`, and downloads land in a temporary folder first, so an interrupted download is retried on the next run; plugin ids and repos are validated before they reach a path or URL.
+- Asset placeholders `{{today}}` in frontmatter are quoted, as in the templates.
+
+### Added
+- `SECURITY.md`; tests for `excalidraw.py convert`, `word_setup.py apply` (offline), `check_vault.py --project/--extra` and non-ASCII file names in `loss_check.py`.
+
 ## [0.1.0] - 2026-12-07
 
 First public release.
@@ -19,4 +30,5 @@ First public release.
 - Frontmatter strictly per the Agent Skills spec; the descriptions limit use to explicit requests.
 - `vault.css`: dashboard card grid and area callouts that keep their colours in the default theme and in themes that read RGB triplets.
 
+[Unreleased]: https://github.com/jakmac5/obsidian-vault-architect/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jakmac5/obsidian-vault-architect/releases/tag/v0.1.0

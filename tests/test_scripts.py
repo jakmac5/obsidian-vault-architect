@@ -2,6 +2,7 @@
 
 Run: python -m unittest discover -s tests -v
 """
+import json
 import os
 import shutil
 import subprocess
@@ -113,6 +114,52 @@ class CheckVault(VaultCase):
         code, out = self.check()
         self.assertEqual(code, 0, out)
 
+    def test_missing_vault_folder_is_an_error(self):
+        code, out = run(os.path.join(BASE, "check_vault.py"), os.path.join(self.tmp, "no-such-vault"))
+        self.assertEqual(code, 2, out)
+
+    def test_block_reference_is_not_a_heading(self):
+        self.write("Areas/Web/Quote.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Quote\nA line. ^blk1\n")
+        self.write("Areas/Web/Cites.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Cites\n![[Quote#^blk1]]\n")
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+
+    def test_heading_link_ignores_case_and_follows_subheadings(self):
+        self.write("Areas/Web/Links.md",
+                   "---\ntype: knowledge\narea:\n  - Web\n---\n# Links\n[[Tasks#site]] [[Tasks#Tasks#Site]]\n")
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+
+    def test_byte_order_mark_is_not_missing_frontmatter(self):
+        p = os.path.join(self.vault, "Areas", "Web", "Bom.md")
+        with open(p, "w", encoding="utf-8-sig", newline="\n") as f:
+            f.write("---\ntype: knowledge\narea:\n  - Web\n---\n# Bom\n")
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+
+    def test_non_utf8_note_is_reported_not_a_crash(self):
+        p = os.path.join(self.vault, "Areas", "Web", "Zolw.md")
+        with open(p, "wb") as f:
+            f.write("---\ntype: knowledge\narea:\n  - Web\n---\n# Żółw\n".encode("cp1250"))
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("ENCODING", out)
+        self.assertNotIn("Traceback", out)
+
+    def test_placeholder_in_project_agent_files(self):
+        project = os.path.join(self.tmp, "project")
+        os.makedirs(os.path.join(project, ".claude", "skills", "capture"))
+        with open(os.path.join(project, "CLAUDE.md"), "w", encoding="utf-8") as f:
+            f.write("# Vault\nInbox is {{INBOX}}.\n")
+        with open(os.path.join(project, ".claude", "skills", "capture", "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write("Write to {{TASKS}}.\n")
+        code, out = run(os.path.join(BASE, "check_vault.py"), self.vault, "--project", project)
+        self.assertEqual(code, 1, out)
+        self.assertIn("PLACEHOLDER CLAUDE.md: {{INBOX}}", out)
+        self.assertIn("{{TASKS}}", out)
+        code, out = run(os.path.join(BASE, "check_vault.py"), self.vault, "--project", project, "--extra", "CLAUDE.md")
+        self.assertNotIn("{{TASKS}}", out)
+
     def test_loose_note_is_only_a_warning(self):
         self.write("Loose.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Loose\n")
         code, out = self.check()
@@ -140,6 +187,15 @@ class LossCheck(VaultCase):
         self.assertEqual(code, 1)
         self.assertIn("https://example.com/perf", out)
         self.assertIn("1.2", out)
+
+    def test_non_ascii_file_name(self):
+        self.write("Areas/Web/Żółta strona.md", "---\ntype: knowledge\narea:\n  - Web\n---\nhttps://example.com/żółw\n")
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "polish name")
+        self.write("Areas/Web/Żółta strona.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# gone\n")
+        code, out = run(os.path.join(BASE, "loss_check.py"), self.vault, "HEAD", cwd=self.tmp)
+        self.assertEqual(code, 1, out)
+        self.assertIn("https://example.com/żółw", out)
 
     def test_unknown_revision_is_an_error_not_a_pass(self):
         code, out = run(os.path.join(BASE, "loss_check.py"), self.vault, "NO-SUCH-REV", cwd=self.tmp)
@@ -194,6 +250,42 @@ class Excalidraw(VaultCase):
         code, out = self.draw("Nowhere")
         self.assertEqual(code, 1, out)
 
+    def test_drawing_saved_with_crlf_is_still_checked(self):
+        self.draw("Nowhere")
+        p = os.path.join(self.vault, "Excalidraw", "Map.excalidraw.md")
+        with open(p, encoding="utf-8") as f:
+            text = f.read()
+        with open(p, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(text)
+        code, out = run(os.path.join(BASE, "excalidraw.py"), "check", self.vault)
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("SKIP", out)
+
+    def test_missing_vault_folder_is_an_error(self):
+        code, out = run(os.path.join(BASE, "excalidraw.py"), "check", os.path.join(self.tmp, "no-such-vault"))
+        self.assertEqual(code, 2, out)
+
+    def test_convert_raw_excalidraw(self):
+        raw = {"type": "excalidraw", "version": 2, "source": "https://excalidraw.com", "appState": {}, "files": {},
+               "elements": [
+                   {"id": "box-1", "type": "rectangle", "x": 0, "y": 0, "width": 300, "height": 100,
+                    "boundElements": [{"type": "text", "id": "label-1"}]},
+                   {"id": "label-1", "type": "text", "x": 10, "y": 30, "width": 60, "height": 25,
+                    "text": "Web", "fontSize": 20, "containerId": "box-1"},
+               ]}
+        src = os.path.join(self.tmp, "raw.excalidraw")
+        with open(src, "w", encoding="utf-8") as f:
+            json.dump(raw, f)
+        dst = os.path.join(self.vault, "Excalidraw", "Raw.excalidraw.md")
+        code, out = run(os.path.join(BASE, "excalidraw.py"), "convert", src, dst)
+        self.assertEqual(code, 0, out)
+        with open(dst, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("excalidraw-plugin: parsed", text)
+        self.assertRegex(text, r"Web \^\w{8}\n")
+        code, out = run(os.path.join(BASE, "excalidraw.py"), "check", self.vault)
+        self.assertEqual(code, 0, out)
+
 
 class DemoVault(unittest.TestCase):
     DEMO = os.path.join(ROOT, "examples", "demo-vault")
@@ -214,6 +306,43 @@ class WordSetup(VaultCase):
         code, out = run(os.path.join(WORD, "word_setup.py"), "check", self.vault)
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL", out)
+
+    def plugin_file(self, name):
+        p = os.path.join(self.vault, ".obsidian", "plugins", "editing-toolbar", name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("{}\n")
+
+    def test_apply_then_check_passes_offline(self):
+        # The plugin is already installed, so apply needs no network.
+        self.plugin_file("main.js")
+        self.plugin_file("manifest.json")
+        with open(os.path.join(self.vault, ".obsidian", "templates.json"), "w", encoding="utf-8") as f:
+            json.dump({"folder": "Templates"}, f)
+        with open(os.path.join(self.vault, ".obsidian", "workspace.json"), "w", encoding="utf-8") as f:
+            json.dump({"left-ribbon": {"hiddenItems": {"graph:Open graph view": True}},
+                       "main": {"type": "leaf", "state": {"type": "markdown", "state": {"mode": "source", "source": True}}}}, f)
+        code, out = run(os.path.join(WORD, "word_setup.py"), "apply", self.vault, "--force")
+        self.assertEqual(code, 0, out)
+        self.assertIn("kept     editing-toolbar", out)
+        code, out = run(os.path.join(WORD, "word_setup.py"), "check", self.vault)
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.vault, ".obsidian", "workspace.json"), encoding="utf-8") as f:
+            ws = json.load(f)
+        self.assertFalse(ws["left-ribbon"]["hiddenItems"]["graph:Open graph view"])
+        self.assertFalse(ws["main"]["state"]["state"]["source"])
+
+    def test_half_installed_plugin_is_not_installed(self):
+        self.plugin_file("main.js")  # manifest.json missing: an interrupted download
+        code, out = run(os.path.join(WORD, "word_setup.py"), "check", self.vault)
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL    plugin editing-toolbar installed and enabled", out)
+
+    def test_plugin_id_cannot_leave_the_plugins_folder(self):
+        os.makedirs(os.path.join(self.vault, ".obsidian"), exist_ok=True)
+        code, out = run(os.path.join(WORD, "word_setup.py"), "check", self.vault, "--plugin", "../../evil=a/b")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("not a plugin id", out)
 
 
 if __name__ == "__main__":
