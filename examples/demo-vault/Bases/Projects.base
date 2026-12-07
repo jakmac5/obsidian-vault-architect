@@ -1,0 +1,70 @@
+filters:
+  and:
+    - '!file.inFolder("Templates")'
+    - 'type == "project"'
+formulas:
+  days_unchanged: '(today() - file.mtime).days'
+  priority_label: 'if(priority == 1, "🔴 high", if(priority == 2, "🟡 medium", "⚪ low"))'
+properties:
+  note.kind:
+    displayName: Kind
+  note.status:
+    displayName: Status
+  note.area:
+    displayName: Area
+  note.client:
+    displayName: Client
+  note.stack:
+    displayName: Stack
+  formula.priority_label:
+    displayName: Priority
+  formula.days_unchanged:
+    displayName: Days unchanged
+views:
+  - type: table
+    name: Active
+    filters:
+      or:
+        - 'status == "active"'
+        - 'status == "waiting"'
+    order:
+      - file.name
+      - formula.priority_label
+      - status
+      - kind
+      - area
+      - client
+    sort:
+      - property: priority
+        direction: ASC
+      - property: file.name
+        direction: ASC
+  - type: kanban
+    name: Status board
+    groupBy:
+      property: status
+      direction: ASC
+    groupOrder:
+      - idea
+      - active
+      - waiting
+      - paused
+      - done
+    order:
+      - file.name
+      - kind
+      - client
+  - type: table
+    name: By kind
+    groupBy:
+      property: kind
+      direction: ASC
+    order:
+      - file.name
+      - status
+      - stack
+      - repo
+      - formula.days_unchanged
+    sort:
+      - property: priority
+        direction: ASC

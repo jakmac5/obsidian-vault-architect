@@ -1,0 +1,5 @@
+{
+  "folder": "Inbox",
+  "format": "YYYY-MM-DD HHmm",
+  "template": "Templates/Draft.md"
+}

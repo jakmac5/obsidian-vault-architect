@@ -1,0 +1,18 @@
+name: Feature request
+description: A rule, template, view or check the vault model is missing.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What goes wrong or stays hard in your vault today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The change you have in mind, and which part it touches (model, interview, build, audit, templates, scripts, Word edition).
+    validations:
+      required: true

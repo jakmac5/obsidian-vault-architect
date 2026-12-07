@@ -1,0 +1,33 @@
+{
+  "name": "obsidian-vault-architect",
+  "owner": {
+    "name": "jakmac5",
+    "url": "https://github.com/jakmac5"
+  },
+  "metadata": {
+    "description": "Agent skills that build or repair an Obsidian vault into a triage-driven second brain.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "obsidian-vault-architect",
+      "description": "Build or repair an Obsidian vault: one task list, property-routed area maps, Bases dashboard, Excalidraw maps, optional agent layer. Includes a plain-words Word edition.",
+      "version": "0.1.0",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/obsidian-vault-architect",
+        "./skills/obsidian-vault-architect-word"
+      ],
+      "author": {
+        "name": "jakmac5",
+        "url": "https://github.com/jakmac5"
+      },
+      "homepage": "https://github.com/jakmac5/obsidian-vault-architect",
+      "repository": "https://github.com/jakmac5/obsidian-vault-architect",
+      "license": "MIT",
+      "keywords": ["obsidian", "pkm", "second-brain", "bases", "excalidraw", "knowledge-management", "claude-code"],
+      "category": "productivity"
+    }
+  ]
+}

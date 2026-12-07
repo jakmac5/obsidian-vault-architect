@@ -1,0 +1,54 @@
+filters:
+  and:
+    - '!file.inFolder("Templates")'
+    - 'type == "knowledge"'
+properties:
+  note.area:
+    displayName: Area
+  note.confidence:
+    displayName: Confidence
+  note.updated:
+    displayName: Updated
+views:
+  - type: table
+    name: Recently changed
+    limit: 8
+    order:
+      - file.name
+      - area
+      - file.mtime
+    sort:
+      - property: file.mtime
+        direction: DESC
+  - type: table
+    name: All
+    groupBy:
+      property: file.folder
+      direction: ASC
+    order:
+      - file.name
+      - area
+      - tags
+      - updated
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: To verify
+    filters:
+      or:
+        - 'to_verify == true'
+        - 'confidence == "unverified"'
+    order:
+      - file.name
+      - area
+      - confidence
+      - updated
+  - type: table
+    name: Resources
+    filters:
+      and:
+        - 'file.inFolder("Resources")'
+    order:
+      - file.name
+      - updated

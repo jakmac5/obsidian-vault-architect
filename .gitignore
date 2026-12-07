@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+# Obsidian writes these when the demo vault is opened
+examples/demo-vault/.obsidian/workspace*.json
+examples/demo-vault/.obsidian/cache

@@ -1,0 +1,41 @@
+name: Bug report
+description: The skill or a script did something wrong to a vault.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you asked, what the agent did, and what you expected instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: skill
+    attributes:
+      label: Skill
+      options:
+        - obsidian-vault-architect
+        - obsidian-vault-architect-word
+    validations:
+      required: true
+  - type: dropdown
+    id: branch
+    attributes:
+      label: Branch
+      options:
+        - build (new vault)
+        - audit (existing vault)
+        - a script run by hand
+  - type: textarea
+    id: output
+    attributes:
+      label: Script output or agent report
+      description: Paste `check_vault.py` / `loss_check.py` / `excalidraw.py` / `word_setup.py` output if relevant. Remove anything private from your notes first.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "Claude Code 2.x, Obsidian 1.x, Python 3.12, Windows 11"
+    validations:
+      required: true

@@ -1,0 +1,53 @@
+/* Vault dashboard: card grid on Start + coloured area callouts. Works with any theme. */
+
+/* Card grid: > [!cards] containing nested callouts */
+.callout[data-callout="cards"] {
+  background: transparent;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+}
+.callout[data-callout="cards"] > .callout-title { display: none; }
+.callout[data-callout="cards"] > .callout-content {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+  padding: 0;
+}
+.callout[data-callout="cards"] > .callout-content > p:empty,
+.callout[data-callout="cards"] > .callout-content > br { display: none; }
+.callout[data-callout="cards"] > .callout-content > .callout {
+  margin: 0;
+  border-radius: 12px;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.callout[data-callout="cards"] > .callout-content > .callout:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.callout[data-callout="cards"] .callout-title { font-size: 1.05em; }
+
+/* Area colours and Lucide icons: one block per area from the profile.
+   --callout-color is an RGB triplet for themes that read rgb(var(--callout-color)); recent
+   versions of the default theme expect a colour there, so background and title are set directly too. */
+.callout[data-callout="web"] { --callout-color: 34, 139, 230; --callout-icon: lucide-code-2; background-color: rgba(34, 139, 230, 0.1); }
+.callout[data-callout="web"] > .callout-title { color: rgb(34, 139, 230); }
+.callout[data-callout="cooking"] { --callout-color: 230, 126, 34; --callout-icon: lucide-chef-hat; background-color: rgba(230, 126, 34, 0.1); }
+.callout[data-callout="cooking"] > .callout-title { color: rgb(230, 126, 34); }
+.callout[data-callout="fitness"] { --callout-color: 46, 160, 67; --callout-icon: lucide-dumbbell; background-color: rgba(46, 160, 67, 0.1); }
+.callout[data-callout="fitness"] > .callout-title { color: rgb(46, 160, 67); }
+
+/* Start: wider, no properties panel, clearer section breaks */
+.dashboard { --file-line-width: 1100px; }
+@media (max-width: 700px) {
+  .dashboard { --file-line-width: 100%; }
+  .callout[data-callout="cards"] > .callout-content { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+}
+.dashboard .metadata-container { display: none; }
+.dashboard h2 {
+  margin-top: 1.6em;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.dashboard .internal-embed.excalidraw-svg,
+.dashboard .excalidraw-embedded-img { max-width: 100%; }
