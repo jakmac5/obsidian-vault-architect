@@ -2,7 +2,7 @@
 type: guide
 tags:
   - guide
-updated: "{{today}}"
+updated: {{today}}
 ---
 # How to use
 

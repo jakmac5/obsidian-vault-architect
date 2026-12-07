@@ -9,9 +9,10 @@ Usage:
 
 Reports, one line per problem:
   BROKEN      [[link]] whose target file does not exist
-  HEADING     [[note#heading]] whose heading does not exist, compared ignoring case as
-              Obsidian does (also catches project notes that embed a missing task-list
-              section); block references [[note#^id]] are not checked
+  HEADING     [[note#heading]] whose heading does not exist, compared as Obsidian does
+              (case and punctuation ignored; in [[note#A#B]] every part must exist; also
+              catches project notes that embed a missing task-list section); block
+              references [[note#^id]] are not checked
   YAML        frontmatter that does not parse, incl. a Windows path in double quotes
   NO-TYPE     note without the type property (invisible to every map and Base);
               notes in --raw-dirs (raw captures, archive) are exempt
@@ -24,7 +25,8 @@ Reports, one line per problem:
               ignored; inside Templates only {{date..}}, {{time..}}, {{title}}, {{AREA}} may stay
   ENCODING    note that is not UTF-8 (e.g. saved as Windows-1250); Obsidian shows it garbled
   LOOSE       note lying in the vault root outside --allowed-root
-Exit code 1 when any problem except LOOSE is found, 2 when the vault folder does not exist.
+Exit code 1 when any problem except LOOSE is found, 2 when the vault folder does not exist
+or holds no notes (a wrong path must never read as a clean vault).
 """
 import argparse
 import json
@@ -40,6 +42,14 @@ except ImportError:
     yaml = None
 
 SKIP_DIRS = {".obsidian", ".trash", ".git", ".claude"}
+# Obsidian matches [[note#heading]] after turning these characters into spaces and
+# collapsing whitespace, ignoring case: "Step 1: Install" is linked as "Step 1 Install".
+HEAD_STRIP = re.compile(r'[!"#$%&()*+,.:;<=>?@^`{|}~/\[\]\\]')
+LINK = re.compile(r"!?\[\[([^\]|#^\\]*)(#[^\]|\\]*)?(?:\\?\|[^\]]*)?\]\]")  # \| is an alias in a table
+
+
+def norm_heading(h):
+    return " ".join(HEAD_STRIP.sub(" ", h).split()).lower()
 
 
 def walk(vault):
@@ -129,6 +139,9 @@ def main():
         print(f"error: not a folder: {vault}", file=sys.stderr)
         sys.exit(2)  # a typo in the path must not read as a clean vault
     files = list(walk(vault))
+    if not any(f.endswith(".md") for f in files):
+        print(f"error: no notes in {vault}: wrong folder?", file=sys.stderr)
+        sys.exit(2)
     by_name = {}
     for p in files:
         base = p.rsplit("/", 1)[-1].lower()
@@ -141,7 +154,7 @@ def main():
     def headings(p):
         if p not in heading_cache:
             text = read(vault, p, strict=False)
-            heading_cache[p] = {h.strip().lower() for h in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", text, re.M)}
+            heading_cache[p] = {norm_heading(h) for h in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", text, re.M)}
         return heading_cache[p]
 
     errors, warnings = [], []
@@ -226,7 +239,7 @@ def main():
         scan = re.sub(r"```.*?```", "", body, flags=re.S)
         scan = re.sub(r"`[^`\n]*`", "", scan)
         scan = re.sub(r"%%.*?%%", "", scan, flags=re.S)
-        for m in re.finditer(r"!?\[\[([^\]|#^]*)(#[^\]|]*)?(?:\|[^\]]*)?\]\]", scan):
+        for m in LINK.finditer(scan):
             target, head = m.group(1).strip(), m.group(2)
             if target:
                 key = target.split("/")[-1].lower()
@@ -238,9 +251,9 @@ def main():
             else:
                 tp = p
             if head and tp.endswith(".md") and not tp.endswith(".excalidraw.md"):
-                # [[note#A#B]] points at subheading B under A: B must exist; ^id is a block
-                h = head.split("#")[-1].strip()
-                if h and not h.startswith("^") and h.lower() not in headings(tp):
+                # [[note#A#B]] is subheading B under A: every part must exist; ^id is a block
+                parts = [x.strip() for x in head.split("#") if x.strip()]
+                if any(not x.startswith("^") and norm_heading(x) not in headings(tp) for x in parts):
                     errors.append(f"HEADING  {p} -> {m.group(0)}")
 
     for p in files:

@@ -124,9 +124,24 @@ class CheckVault(VaultCase):
         code, out = self.check()
         self.assertEqual(code, 0, out)
 
-    def test_heading_link_ignores_case_and_follows_subheadings(self):
-        self.write("Areas/Web/Links.md",
-                   "---\ntype: knowledge\narea:\n  - Web\n---\n# Links\n[[Tasks#site]] [[Tasks#Tasks#Site]]\n")
+    def test_heading_link_matches_like_obsidian(self):
+        # case and punctuation ignored, as Obsidian does when it writes and resolves the link
+        self.write("Areas/Web/Steps.md",
+                   "---\ntype: knowledge\narea:\n  - Web\n---\n# Steps\n## Step 1: Install\n## C# basics\n")
+        self.write("Areas/Web/Links.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Links\n"
+                   "[[Tasks#site]] [[Tasks#Tasks#Site]] [[Steps#Step 1 Install]] [[Steps#C basics]]\n")
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+
+    def test_every_part_of_a_heading_chain_must_exist(self):
+        self.write("Areas/Web/Links.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Links\n[[Tasks#Nope#Site]]\n")
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("HEADING", out)
+
+    def test_escaped_alias_in_a_table(self):
+        self.write("Areas/Web/Table.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Table\n\n"
+                   "| Link |\n|---|\n| [[Tasks\\|my tasks]] |\n| [[Tasks#Site\\|site]] |\n")
         code, out = self.check()
         self.assertEqual(code, 0, out)
 
@@ -158,7 +173,15 @@ class CheckVault(VaultCase):
         self.assertIn("PLACEHOLDER CLAUDE.md: {{INBOX}}", out)
         self.assertIn("{{TASKS}}", out)
         code, out = run(os.path.join(BASE, "check_vault.py"), self.vault, "--project", project, "--extra", "CLAUDE.md")
+        self.assertEqual(code, 1, out)
+        self.assertIn("PLACEHOLDER CLAUDE.md: {{INBOX}}", out)
         self.assertNotIn("{{TASKS}}", out)
+
+    def test_folder_without_notes_is_an_error(self):
+        empty = os.path.join(self.tmp, "empty")
+        os.makedirs(empty)
+        code, out = run(os.path.join(BASE, "check_vault.py"), empty)
+        self.assertEqual(code, 2, out)
 
     def test_loose_note_is_only_a_warning(self):
         self.write("Loose.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Loose\n")
@@ -332,17 +355,53 @@ class WordSetup(VaultCase):
         self.assertFalse(ws["left-ribbon"]["hiddenItems"]["graph:Open graph view"])
         self.assertFalse(ws["main"]["state"]["state"]["source"])
 
-    def test_half_installed_plugin_is_not_installed(self):
-        self.plugin_file("main.js")  # manifest.json missing: an interrupted download
-        code, out = run(os.path.join(WORD, "word_setup.py"), "check", self.vault)
-        self.assertEqual(code, 1, out)
-        self.assertIn("FAIL    plugin editing-toolbar installed and enabled", out)
+    def apply_offline(self, fail_on, *extra):
+        """Run `apply` with urlopen replaced: `fail_on` names a file whose download fails."""
+        driver = os.path.join(self.tmp, "offline_apply.py")
+        with open(driver, "w", encoding="utf-8") as f:
+            f.write(textwrap.dedent(f"""\
+                import io, sys, urllib.request
+                sys.dont_write_bytecode = True
+                sys.path.insert(0, {WORD!r})
+                def fake(url, timeout=None):
+                    if url.endswith("community-plugins.json"):
+                        return io.BytesIO(b'[{{"id": "editing-toolbar", "repo": "o/r"}}]')
+                    if url.endswith({fail_on!r}):
+                        raise OSError("network down")
+                    return io.BytesIO(b"new " + url.rsplit("/", 1)[-1].encode())
+                urllib.request.urlopen = fake
+                import word_setup
+                sys.argv = ["word_setup.py", "apply", {self.vault!r}, "--force", *{list(extra)!r}]
+                word_setup.main()
+                """))
+        return run(driver)
 
-    def test_plugin_id_cannot_leave_the_plugins_folder(self):
+    def test_interrupted_download_is_retried_not_kept(self):
+        self.plugin_file("main.js")  # manifest.json missing: an earlier download stopped halfway
+        code, out = self.apply_offline("manifest.json")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL     editing-toolbar not downloaded", out)
+        self.assertNotIn("kept", out)
+        self.assertFalse(os.path.exists(os.path.join(self.vault, ".obsidian", "plugins", "editing-toolbar", "manifest.json")))
+        code, out = self.apply_offline("styles.css")  # optional file missing: still installed
+        self.assertEqual(code, 0, out)
+        self.assertIn("installed editing-toolbar from o/r", out)
+        with open(os.path.join(self.vault, ".obsidian", "plugins", "editing-toolbar", "main.js"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "new main.js")
+
+    def test_real_plugin_ids_are_accepted(self):
         os.makedirs(os.path.join(self.vault, ".obsidian"), exist_ok=True)
-        code, out = run(os.path.join(WORD, "word_setup.py"), "check", self.vault, "--plugin", "../../evil=a/b")
-        self.assertNotEqual(code, 0, out)
-        self.assertIn("not a plugin id", out)
+        code, out = run(os.path.join(WORD, "word_setup.py"), "check", self.vault,
+                        "--plugin", "waka_time_box", "--plugin", "OA-file-hider")
+        self.assertEqual(code, 1, out)  # FAIL: not installed, but no usage error
+        self.assertIn("plugin waka_time_box installed", out)
+
+    def test_bad_plugin_id_stops_before_writing(self):
+        for bad in ("../../evil=a/b", "abc\n", "ok=../../x"):
+            code, out = run(os.path.join(WORD, "word_setup.py"), "apply", self.vault, "--force", "--plugin", bad)
+            self.assertEqual(code, 2, out)
+            self.assertIn("error: not a", out)
+            self.assertFalse(os.path.exists(os.path.join(self.vault, ".obsidian", "app.json")), out)
 
 
 if __name__ == "__main__":

@@ -92,11 +92,16 @@ Copy both folders from `skills/` into `~/.claude/skills/` (all projects) or `<pr
 
 ## Usage
 
-Open Claude Code in the folder that holds, or will hold, your vault, and run:
+Open Claude Code in the folder that holds, or will hold, your vault. If you installed the plugin, run:
 
 ```text
-/obsidian-vault-architect:obsidian-vault-architect        # installed as a Claude Code plugin
-/obsidian-vault-architect                                 # installed with the skills CLI or copied by hand
+/obsidian-vault-architect:obsidian-vault-architect
+```
+
+If you installed with the skills CLI or copied the folders by hand, run:
+
+```text
+/obsidian-vault-architect
 ```
 
 Use the `obsidian-vault-architect-word` skill instead for an owner who knows Word and wants plain words and a Word-like editor.

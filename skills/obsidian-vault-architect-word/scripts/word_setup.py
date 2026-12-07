@@ -21,6 +21,8 @@ apply (run with Obsidian closed; it refuses while Obsidian runs unless --force):
 
 check prints one line per item: OK, FAIL (exit code 1) or MANUAL (cannot be
 verified from files; tell the owner what to click).
+Exit code 2: wrong usage (no such folder, a malformed --plugin) or Obsidian is running;
+nothing has been written then.
 """
 import argparse
 import json
@@ -40,8 +42,10 @@ CORE_ON = ["templates", "switcher", "graph", "command-palette"]
 RIBBON_SHOWN = ["switcher", "graph", "templates", "command-palette", "canvas", "bases"]
 REGISTRY = "https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/community-plugins.json"
 RELEASE = "https://github.com/{repo}/releases/latest/download/{name}"
-PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")  # Obsidian plugin ids; also keeps the path inside plugins/
-REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+# Every id in Obsidian's community list fits (some use capitals or "_"); no dots or
+# slashes, so the id cannot leave .obsidian/plugins/. Used with fullmatch.
+PLUGIN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+REPO = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*")
 NEEDED = ("main.js", "manifest.json")  # a plugin counts as installed only when both are there
 
 
@@ -94,14 +98,19 @@ def hidden_ribbon(workspace):
     return [k for k, hidden in items.items() if hidden and k.split(":", 1)[0] in RIBBON_SHOWN]
 
 
+def usage_error(message):
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
 def parse_plugins(extra):
     plugins = dict(PLUGINS)
     for item in extra:
         pid, _, repo = item.partition("=")
-        if not PLUGIN_ID.match(pid):
-            sys.exit(f"not a plugin id: {pid!r} (lowercase letters, digits and dashes)")
-        if repo and not REPO.match(repo):
-            sys.exit(f"not a GitHub repo: {repo!r} (owner/repo)")
+        if not PLUGIN_ID.fullmatch(pid):
+            usage_error(f"not a plugin id: {pid!r} (letters, digits, '-' and '_')")
+        if repo and not REPO.fullmatch(repo):
+            usage_error(f"not a GitHub repo: {repo!r} (owner/repo)")
         plugins.setdefault(pid, repo or None)
     return plugins
 
@@ -122,7 +131,7 @@ def download_plugin(cfg, plugin_id, repo, registry_cache):
         if not entry:
             raise RuntimeError(f"{plugin_id} is not in the community plugin list; pass {plugin_id}=owner/repo")
         repo = entry["repo"]
-        if not REPO.match(repo):
+        if not REPO.fullmatch(repo):
             raise RuntimeError(f"unexpected repo in the community list: {repo!r}")
     # Download everything first, copy after: a download that fails halfway must not leave
     # a half-installed plugin that the next run would keep as "already installed".
@@ -192,7 +201,7 @@ def apply(vault, plugins, force):
     community = load(community_path, [])
     registry = []
     status = 0
-    for pid, repo in parse_plugins(plugins).items():
+    for pid, repo in plugins.items():
         try:
             print(download_plugin(cfg, pid, repo, registry))
             if pid not in community:
@@ -231,7 +240,7 @@ def check(vault, plugins):
         report(not hidden, "ribbon buttons visible" + (f" (hidden: {', '.join(hidden)})" if hidden else ""))
         report(not any(s.get("source") is True for s in markdown_leaves(ws)), "no tab reopens in Source mode")
     community = load(os.path.join(cfg, "community-plugins.json"), [])
-    for pid in parse_plugins(plugins):
+    for pid in plugins:
         report(installed(cfg, pid) and pid in community, f"plugin {pid} installed and enabled")
     lines.append("MANUAL  owner trusts the vault author / turns on community plugins on first open")
     lines.append("MANUAL  owner sees the toolbar above the note and the button bar on the left")
@@ -247,8 +256,9 @@ def main():
     ap.add_argument("--force", action="store_true", help="apply even while Obsidian runs")
     a = ap.parse_args()
     if not os.path.isdir(a.vault):
-        sys.exit(f"not a folder: {a.vault}")
-    sys.exit(apply(a.vault, a.plugin, a.force) if a.command == "apply" else check(a.vault, a.plugin))
+        usage_error(f"not a folder: {a.vault}")
+    plugins = parse_plugins(a.plugin)  # before apply writes anything: a typo must not leave half a setup
+    sys.exit(apply(a.vault, plugins, a.force) if a.command == "apply" else check(a.vault, plugins))
 
 
 if __name__ == "__main__":

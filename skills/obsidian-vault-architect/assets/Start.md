@@ -4,7 +4,7 @@ cssclasses:
   - dashboard
 tags:
   - moc
-updated: "{{today}}"
+updated: {{today}}
 ---
 # Start
 
