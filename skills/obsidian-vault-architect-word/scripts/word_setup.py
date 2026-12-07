@@ -111,7 +111,8 @@ def parse_plugins(extra):
             usage_error(f"not a plugin id: {pid!r} (letters, digits, '-' and '_')")
         if repo and not REPO.fullmatch(repo):
             usage_error(f"not a GitHub repo: {repo!r} (owner/repo)")
-        plugins.setdefault(pid, repo or None)
+        if repo or pid not in plugins:  # ID=owner/repo replaces the repo from the list
+            plugins[pid] = repo or None
     return plugins
 
 

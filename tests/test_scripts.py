@@ -145,6 +145,12 @@ class CheckVault(VaultCase):
         code, out = self.check()
         self.assertEqual(code, 0, out)
 
+    def test_backslash_without_alias_is_still_a_link(self):
+        self.write("Areas/Web/Slash.md", "---\ntype: knowledge\narea:\n  - Web\n---\n# Slash\n[[Nope\\x]]\n")
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("BROKEN", out)
+
     def test_byte_order_mark_is_not_missing_frontmatter(self):
         p = os.path.join(self.vault, "Areas", "Web", "Bom.md")
         with open(p, "w", encoding="utf-8-sig", newline="\n") as f:
@@ -382,12 +388,21 @@ class WordSetup(VaultCase):
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL     editing-toolbar not downloaded", out)
         self.assertNotIn("kept", out)
-        self.assertFalse(os.path.exists(os.path.join(self.vault, ".obsidian", "plugins", "editing-toolbar", "manifest.json")))
+        plugin = os.path.join(self.vault, ".obsidian", "plugins", "editing-toolbar")
+        self.assertFalse(os.path.exists(os.path.join(plugin, "manifest.json")))
+        with open(os.path.join(plugin, "main.js"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "{}\n")  # nothing copied until every required file arrived
         code, out = self.apply_offline("styles.css")  # optional file missing: still installed
         self.assertEqual(code, 0, out)
         self.assertIn("installed editing-toolbar from o/r", out)
         with open(os.path.join(self.vault, ".obsidian", "plugins", "editing-toolbar", "main.js"), encoding="utf-8") as f:
             self.assertEqual(f.read(), "new main.js")
+
+    def test_plugin_from_a_given_repo(self):
+        code, out = self.apply_offline("styles.css", "--plugin", "my_plugin=o/r2", "--plugin", "editing-toolbar=o/fork")
+        self.assertEqual(code, 0, out)
+        self.assertIn("installed my_plugin from o/r2", out)
+        self.assertIn("installed editing-toolbar from o/fork", out)  # an explicit repo replaces the listed one
 
     def test_real_plugin_ids_are_accepted(self):
         os.makedirs(os.path.join(self.vault, ".obsidian"), exist_ok=True)

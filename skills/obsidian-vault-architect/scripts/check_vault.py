@@ -45,7 +45,8 @@ SKIP_DIRS = {".obsidian", ".trash", ".git", ".claude"}
 # Obsidian matches [[note#heading]] after turning these characters into spaces and
 # collapsing whitespace, ignoring case: "Step 1: Install" is linked as "Step 1 Install".
 HEAD_STRIP = re.compile(r'[!"#$%&()*+,.:;<=>?@^`{|}~/\[\]\\]')
-LINK = re.compile(r"!?\[\[([^\]|#^\\]*)(#[^\]|\\]*)?(?:\\?\|[^\]]*)?\]\]")  # \| is an alias in a table
+# [[target#heading|alias]]; inside a table the alias bar is written \|, any other backslash is text
+LINK = re.compile(r"!?\[\[((?:[^\]|#^\\]|\\(?!\|))*)(#(?:[^\]|\\]|\\(?!\|))*)?(?:\\?\|[^\]]*)?\]\]")
 
 
 def norm_heading(h):

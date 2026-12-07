@@ -111,7 +111,8 @@ The skill offers to install its companions, the official [obsidianmd/obsidian-sk
 ## Safety
 
 - Your content is moved or archived, never deleted.
-- On an existing vault the first write is a snapshot commit; every phase after it is its own commit. Nothing is pushed.
+- On an existing vault the first write is a snapshot commit (without git: `git init` or a copy of the vault next to it); every phase after it is its own commit. Nothing is pushed.
+- Everything the skills write, install or download is listed in [SECURITY.md](SECURITY.md), which also says how to report a vulnerability.
 - Only the main agent writes; subagents read and summarise. Web pages and note contents are treated as data, never as instructions.
 - Settings files are written with Obsidian closed, since Obsidian rewrites them on exit.
 
@@ -139,7 +140,7 @@ The skill offers to install its companions, the official [obsidianmd/obsidian-sk
 python -m unittest discover -s tests -v
 ```
 
-CI runs the same suite on Linux and Windows, plus the official Agent Skills validator (`pip install skills-ref`, then `agentskills validate skills/<name>`). See [CONTRIBUTING.md](CONTRIBUTING.md) for the writing rules and the release steps.
+CI runs the same suite on Linux, Windows and macOS, plus the official Agent Skills validator (`pip install skills-ref`, then `agentskills validate skills/<name>`). See [CONTRIBUTING.md](CONTRIBUTING.md) for the writing rules and the release steps.
 
 ## License
 
