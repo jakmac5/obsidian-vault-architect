@@ -4,7 +4,7 @@ description: Build a new Obsidian vault, or repair an existing one, into a triag
 license: MIT
 compatibility: Built for Claude Code (subagents, slash commands). Scripts need Python 3.9+ (stdlib only); git recommended.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   repository: https://github.com/jakmac5/obsidian-vault-architect
 ---
 

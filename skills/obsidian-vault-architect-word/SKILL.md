@@ -4,7 +4,7 @@ description: obsidian-vault-architect for non-technical owners used to Word. Bui
 license: MIT
 compatibility: Built for Claude Code. Needs the obsidian-vault-architect skill installed next to it, Python 3.9+ (stdlib only) and network access to download the Editing Toolbar plugin from GitHub.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
   repository: https://github.com/jakmac5/obsidian-vault-architect
 ---
 

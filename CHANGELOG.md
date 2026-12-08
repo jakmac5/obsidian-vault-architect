@@ -2,13 +2,13 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [0.1.1] - 2026-12-08
 
 ### Fixed
 - `check_vault.py` heading links match the way Obsidian matches them: case and punctuation are ignored (`## Step 1: Install` is linked as `[[note#Step 1 Install]]`), every part of `[[note#A#B]]` must exist, and block references (`[[note#^id]]`) are not reported as missing headings.
 - `check_vault.py` reads `[[note\|alias]]` inside tables, keeps the frontmatter of a note with a byte order mark, and reports a note that is not UTF-8 as `ENCODING` instead of crashing.
 - `check_vault.py` and `excalidraw.py check` exit with 2 when the vault folder does not exist (and `check_vault.py` when it holds no notes), so a wrong path no longer reads as a clean vault.
-- `word_setup.py`: a plugin counts as installed only with both `main.js` and `manifest.json`, and downloads land in a temporary folder first, so an interrupted download is retried on the next run. `--plugin` values are validated before anything is written (exit 2), every id in Obsidian's community list is accepted, and `--plugin ID=owner/repo` now also replaces the repo of a default plugin.
+- `word_setup.py`: a plugin counts as installed only with both `main.js` and `manifest.json`, and downloads land in a temporary folder first, so an interrupted download is retried on the next run. `--plugin` values are validated before anything is written (exit 2), every id in Obsidian's community list is accepted, and `--plugin ID=owner/repo` now also replaces the repo of a default plugin that is not installed yet.
 
 ### Added
 - `SECURITY.md`: how to report a vulnerability, and what the skills and scripts write, install and download.
@@ -31,4 +31,5 @@ First public release.
 - Frontmatter strictly per the Agent Skills spec; the descriptions limit use to explicit requests.
 - `vault.css`: dashboard card grid and area callouts that keep their colours in the default theme and in themes that read RGB triplets.
 
+[0.1.1]: https://github.com/jakmac5/obsidian-vault-architect/releases/tag/v0.1.1
 [0.1.0]: https://github.com/jakmac5/obsidian-vault-architect/releases/tag/v0.1.0
