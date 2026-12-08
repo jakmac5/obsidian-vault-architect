@@ -6,7 +6,7 @@
 
 Agent skills that build a new [Obsidian](https://obsidian.md) vault, or repair an existing one, into a **triage-driven second brain**, and leave behind an agent layer that keeps it that way.
 
-![Start dashboard of the demo vault: cards for Tasks, Inbox, Projects and Knowledge, the Inbox list, area cards and the active projects table](docs/start-dashboard.png)
+![Animated overview: interview, vault profile, build or audit, verify, summary note; then the Start dashboard cards and the plugin install command](docs/hero.gif)
 
 - Every piece of information ends as a **task**, a **knowledge note**, or **deleted**.
 - **One task list**, with each project note embedding its own section.
@@ -44,6 +44,8 @@ flowchart LR
 
 Day to day, the optional **agent layer** takes over: you paste a link, a thought or a phone capture, and the capture skill triages it into a task, a note or nothing. A weekly review skill empties the Inbox and checks that every active project has a next step.
 
+![Animated triage: each Inbox item becomes a task in Tasks.md, a knowledge note listed on its area map, or is deleted, until the Inbox is empty](docs/triage.gif)
+
 ## The vault it builds
 
 ```text
@@ -66,6 +68,8 @@ Day to day, the optional **agent layer** takes over: you paste a link, a thought
 Folder names, property keys and values come from your profile, e.g. `Zadania.md`, `Obszary/`, `typ`, `obszar` in a Polish vault.
 
 **See it first:** [`examples/demo-vault`](examples/demo-vault) is a small vault built from the skill's assets with a fictional profile (areas Web, Cooking, Fitness). Open the folder in Obsidian ("Open folder as vault") to click through Start, the maps, Bases and an Inbox draft. CI runs the checker on it, so it always matches the model.
+
+![Start dashboard of the demo vault: cards for Tasks, Inbox, Projects and Knowledge, the Inbox list, area cards and the active projects table](docs/start-dashboard.png)
 
 ## Install
 
@@ -131,7 +135,7 @@ The skill offers to install its companions, the official [obsidianmd/obsidian-sk
 | `skills/obsidian-vault-architect-word/` | Word edition: `SKILL.md`, `word_setup.py`, How to use note |
 | `.claude-plugin/marketplace.json` | Claude Code plugin marketplace |
 | `examples/demo-vault/` | a vault built by the skill, fictional data |
-| `docs/` | screenshot |
+| `docs/` | README screenshot and animations |
 | `tests/` | skill spec and packaging checks, script smoke tests, demo vault check |
 
 ## Development
