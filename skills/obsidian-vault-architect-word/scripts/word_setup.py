@@ -21,12 +21,17 @@ apply (run with Obsidian closed; it refuses while Obsidian runs unless --force):
 
 check prints one line per item: OK, FAIL (exit code 1) or MANUAL (cannot be
 verified from files; tell the owner what to click).
+Exit code 2: wrong usage (no such folder, a malformed --plugin) or Obsidian is running;
+nothing has been written then.
 """
 import argparse
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -37,6 +42,11 @@ CORE_ON = ["templates", "switcher", "graph", "command-palette"]
 RIBBON_SHOWN = ["switcher", "graph", "templates", "command-palette", "canvas", "bases"]
 REGISTRY = "https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/community-plugins.json"
 RELEASE = "https://github.com/{repo}/releases/latest/download/{name}"
+# Every id in Obsidian's community list fits (some use capitals or "_"); no dots or
+# slashes, so the id cannot leave .obsidian/plugins/. Used with fullmatch.
+PLUGIN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+REPO = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*")
+NEEDED = ("main.js", "manifest.json")  # a plugin counts as installed only when both are there
 
 
 def load(path, default):
@@ -88,17 +98,31 @@ def hidden_ribbon(workspace):
     return [k for k, hidden in items.items() if hidden and k.split(":", 1)[0] in RIBBON_SHOWN]
 
 
+def usage_error(message):
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
 def parse_plugins(extra):
     plugins = dict(PLUGINS)
     for item in extra:
         pid, _, repo = item.partition("=")
-        plugins.setdefault(pid, repo or None)
+        if not PLUGIN_ID.fullmatch(pid):
+            usage_error(f"not a plugin id: {pid!r} (letters, digits, '-' and '_')")
+        if repo and not REPO.fullmatch(repo):
+            usage_error(f"not a GitHub repo: {repo!r} (owner/repo)")
+        if repo or pid not in plugins:  # ID=owner/repo replaces the repo from the list
+            plugins[pid] = repo or None
     return plugins
+
+
+def installed(cfg, plugin_id):
+    return all(os.path.isfile(os.path.join(cfg, "plugins", plugin_id, n)) for n in NEEDED)
 
 
 def download_plugin(cfg, plugin_id, repo, registry_cache):
     target = os.path.join(cfg, "plugins", plugin_id)
-    if os.path.exists(os.path.join(target, "main.js")):
+    if installed(cfg, plugin_id):
         return f"kept     {plugin_id} (already installed)"
     if not repo:
         if not registry_cache:
@@ -108,18 +132,27 @@ def download_plugin(cfg, plugin_id, repo, registry_cache):
         if not entry:
             raise RuntimeError(f"{plugin_id} is not in the community plugin list; pass {plugin_id}=owner/repo")
         repo = entry["repo"]
-    os.makedirs(target, exist_ok=True)
-    for name, required in (("main.js", True), ("manifest.json", True), ("styles.css", False)):
-        url = RELEASE.format(repo=repo, name=name)
-        try:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                data = r.read()
-        except Exception:
-            if required:
-                raise
-            continue
-        with open(os.path.join(target, name), "wb") as f:
-            f.write(data)
+        if not REPO.fullmatch(repo):
+            raise RuntimeError(f"unexpected repo in the community list: {repo!r}")
+    # Download everything first, copy after: a download that fails halfway must not leave
+    # a half-installed plugin that the next run would keep as "already installed".
+    with tempfile.TemporaryDirectory() as tmp:
+        got = []
+        for name, required in (("main.js", True), ("manifest.json", True), ("styles.css", False)):
+            url = RELEASE.format(repo=repo, name=name)
+            try:
+                with urllib.request.urlopen(url, timeout=60) as r:
+                    data = r.read()
+            except Exception:
+                if required:
+                    raise
+                continue
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(data)
+            got.append(name)
+        os.makedirs(target, exist_ok=True)
+        for name in got:
+            shutil.copyfile(os.path.join(tmp, name), os.path.join(target, name))
     return f"installed {plugin_id} from {repo}"
 
 
@@ -169,7 +202,7 @@ def apply(vault, plugins, force):
     community = load(community_path, [])
     registry = []
     status = 0
-    for pid, repo in parse_plugins(plugins).items():
+    for pid, repo in plugins.items():
         try:
             print(download_plugin(cfg, pid, repo, registry))
             if pid not in community:
@@ -208,13 +241,12 @@ def check(vault, plugins):
         report(not hidden, "ribbon buttons visible" + (f" (hidden: {', '.join(hidden)})" if hidden else ""))
         report(not any(s.get("source") is True for s in markdown_leaves(ws)), "no tab reopens in Source mode")
     community = load(os.path.join(cfg, "community-plugins.json"), [])
-    for pid in parse_plugins(plugins):
-        installed = all(os.path.exists(os.path.join(cfg, "plugins", pid, n)) for n in ("main.js", "manifest.json"))
-        report(installed and pid in community, f"plugin {pid} installed and enabled")
+    for pid in plugins:
+        report(installed(cfg, pid) and pid in community, f"plugin {pid} installed and enabled")
     lines.append("MANUAL  owner trusts the vault author / turns on community plugins on first open")
     lines.append("MANUAL  owner sees the toolbar above the note and the button bar on the left")
     print("\n".join(lines))
-    return 1 if any(l.startswith("FAIL") for l in lines) else 0
+    return 1 if any(line.startswith("FAIL") for line in lines) else 0
 
 
 def main():
@@ -225,8 +257,9 @@ def main():
     ap.add_argument("--force", action="store_true", help="apply even while Obsidian runs")
     a = ap.parse_args()
     if not os.path.isdir(a.vault):
-        sys.exit(f"not a folder: {a.vault}")
-    sys.exit(apply(a.vault, a.plugin, a.force) if a.command == "apply" else check(a.vault, a.plugin))
+        usage_error(f"not a folder: {a.vault}")
+    plugins = parse_plugins(a.plugin)  # before apply writes anything: a typo must not leave half a setup
+    sys.exit(apply(a.vault, plugins, a.force) if a.command == "apply" else check(a.vault, plugins))
 
 
 if __name__ == "__main__":

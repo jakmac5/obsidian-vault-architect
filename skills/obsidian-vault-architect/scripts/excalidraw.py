@@ -18,6 +18,7 @@ CLI:
 
 `check` reports: IDs not 8 characters or duplicated, links to missing notes, free texts
 that overlap, and bound texts that do not fit their container (estimated width).
+Exit codes: 0 clean, 1 problems found, 2 wrong usage or the vault folder does not exist.
 """
 import json
 import os
@@ -163,7 +164,7 @@ def convert(src, dst):
 
 def check(vault):
     names = set()
-    for root, dirs, files in os.walk(vault):
+    for _root, dirs, files in os.walk(vault):
         dirs[:] = [x for x in dirs if x not in {".obsidian", ".trash", ".git"}]
         for f in files:
             names.add(f.lower())
@@ -178,7 +179,7 @@ def check(vault):
             path = os.path.join(root, f)
             with open(path, encoding="utf-8") as fh:
                 s = fh.read()
-            m = re.search(r"```json\n(.*)\n```", s, re.S)
+            m = re.search(r"```json\n(.*)\n```", s, re.S)  # text mode already turned CRLF into \n
             if not m:
                 print(f"SKIP     {f}: compressed or hand-made in Obsidian, not checked")
                 continue
@@ -224,6 +225,9 @@ def check(vault):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "check":
+        if not os.path.isdir(sys.argv[2]):
+            print(f"error: not a folder: {sys.argv[2]}", file=sys.stderr)
+            sys.exit(2)  # a typo in the path must not read as "0 problems"
         sys.exit(1 if check(sys.argv[2]) else 0)
     if len(sys.argv) == 4 and sys.argv[1] == "convert":
         convert(sys.argv[2], sys.argv[3])

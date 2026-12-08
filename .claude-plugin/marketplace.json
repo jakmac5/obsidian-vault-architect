@@ -6,13 +6,13 @@
   },
   "metadata": {
     "description": "Agent skills that build or repair an Obsidian vault into a triage-driven second brain.",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "plugins": [
     {
       "name": "obsidian-vault-architect",
       "description": "Build or repair an Obsidian vault: one task list, property-routed area maps, Bases dashboard, Excalidraw maps, optional agent layer. Includes a plain-words Word edition.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": "./",
       "strict": false,
       "skills": [

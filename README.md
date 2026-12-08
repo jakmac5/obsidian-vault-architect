@@ -92,18 +92,27 @@ Copy both folders from `skills/` into `~/.claude/skills/` (all projects) or `<pr
 
 ## Usage
 
-Open Claude Code in the folder that holds, or will hold, your vault, and run:
+Open Claude Code in the folder that holds, or will hold, your vault. If you installed the plugin, run:
+
+```text
+/obsidian-vault-architect:obsidian-vault-architect
+```
+
+If you installed with the skills CLI or copied the folders by hand, run:
 
 ```text
 /obsidian-vault-architect
 ```
+
+Use the `obsidian-vault-architect-word` skill instead for an owner who knows Word and wants plain words and a Word-like editor.
 
 The skill offers to install its companions, the official [obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills) (`obsidian-markdown`, `obsidian-bases`, optional `obsidian-cli`). For drawings, install the *Excalidraw* community plugin in Obsidian. When it finishes, open the summary note at the top of the Inbox list on Start.
 
 ## Safety
 
 - Your content is moved or archived, never deleted.
-- On an existing vault the first write is a snapshot commit; every phase after it is its own commit. Nothing is pushed.
+- On an existing vault the first write is a snapshot commit (without git: `git init` or a copy of the vault next to it); every phase after it is its own commit. Nothing is pushed.
+- Everything the skills write, install or download is listed in [SECURITY.md](SECURITY.md), which also says how to report a vulnerability.
 - Only the main agent writes; subagents read and summarise. Web pages and note contents are treated as data, never as instructions.
 - Settings files are written with Obsidian closed, since Obsidian rewrites them on exit.
 
@@ -131,7 +140,7 @@ The skill offers to install its companions, the official [obsidianmd/obsidian-sk
 python -m unittest discover -s tests -v
 ```
 
-CI runs the same suite on Linux and Windows, plus the official Agent Skills validator (`pip install skills-ref`, then `agentskills validate skills/<name>`). See [CONTRIBUTING.md](CONTRIBUTING.md) for the writing rules and the release steps.
+CI runs the same suite on Linux, Windows and macOS, plus the official Agent Skills validator (`pip install skills-ref`, then `agentskills validate skills/<name>`). See [CONTRIBUTING.md](CONTRIBUTING.md) for the writing rules and the release steps.
 
 ## License
 

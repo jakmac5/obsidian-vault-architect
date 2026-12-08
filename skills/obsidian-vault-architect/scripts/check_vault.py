@@ -9,8 +9,10 @@ Usage:
 
 Reports, one line per problem:
   BROKEN      [[link]] whose target file does not exist
-  HEADING     [[note#heading]] whose heading does not exist (also catches project
-              notes that embed a missing task-list section)
+  HEADING     [[note#heading]] whose heading does not exist, compared as Obsidian does
+              (case and punctuation ignored; in [[note#A#B]] every part must exist; also
+              catches project notes that embed a missing task-list section); block
+              references [[note#^id]] are not checked
   YAML        frontmatter that does not parse, incl. a Windows path in double quotes
   NO-TYPE     note without the type property (invisible to every map and Base);
               notes in --raw-dirs (raw captures, archive) are exempt
@@ -21,8 +23,10 @@ Reports, one line per problem:
               and in the --extra files/folders (relative to --project; skills listed in
               <project>/skills-lock.json are third-party and skipped); code in notes is
               ignored; inside Templates only {{date..}}, {{time..}}, {{title}}, {{AREA}} may stay
+  ENCODING    note that is not UTF-8 (e.g. saved as Windows-1250); Obsidian shows it garbled
   LOOSE       note lying in the vault root outside --allowed-root
-Exit code 1 when any problem except LOOSE is found.
+Exit code 1 when any problem except LOOSE is found, 2 when the vault folder does not exist
+or holds no notes (a wrong path must never read as a clean vault).
 """
 import argparse
 import json
@@ -38,6 +42,15 @@ except ImportError:
     yaml = None
 
 SKIP_DIRS = {".obsidian", ".trash", ".git", ".claude"}
+# Obsidian matches [[note#heading]] after turning these characters into spaces and
+# collapsing whitespace, ignoring case: "Step 1: Install" is linked as "Step 1 Install".
+HEAD_STRIP = re.compile(r'[!"#$%&()*+,.:;<=>?@^`{|}~/\[\]\\]')
+# [[target#heading|alias]]; inside a table the alias bar is written \|, any other backslash is text
+LINK = re.compile(r"!?\[\[((?:[^\]|#^\\]|\\(?!\|))*)(#(?:[^\]|\\]|\\(?!\|))*)?(?:\\?\|[^\]]*)?\]\]")
+
+
+def norm_heading(h):
+    return " ".join(HEAD_STRIP.sub(" ", h).split()).lower()
 
 
 def walk(vault):
@@ -47,9 +60,20 @@ def walk(vault):
             yield os.path.relpath(os.path.join(root, f), vault).replace(os.sep, "/")
 
 
-def read(vault, rel):
-    with open(os.path.join(vault, rel), encoding="utf-8") as fh:
-        return fh.read()
+class NotUtf8(Exception):
+    pass
+
+
+def read(vault, rel, strict=True):
+    """Read a note as UTF-8; a byte order mark is dropped, as Obsidian does."""
+    with open(os.path.join(vault, rel), "rb") as fh:
+        data = fh.read()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        if strict:
+            raise NotUtf8(f"not UTF-8 (byte 0x{data[e.start]:02x} at offset {e.start})") from None
+        return data.decode("utf-8-sig", "replace")
 
 
 def split_frontmatter(text):
@@ -112,7 +136,13 @@ def main():
                     help="type values that must carry the area property")
     a = ap.parse_args()
     vault = a.vault
+    if not os.path.isdir(vault):
+        print(f"error: not a folder: {vault}", file=sys.stderr)
+        sys.exit(2)  # a typo in the path must not read as a clean vault
     files = list(walk(vault))
+    if not any(f.endswith(".md") for f in files):
+        print(f"error: no notes in {vault}: wrong folder?", file=sys.stderr)
+        sys.exit(2)
     by_name = {}
     for p in files:
         base = p.rsplit("/", 1)[-1].lower()
@@ -124,7 +154,8 @@ def main():
 
     def headings(p):
         if p not in heading_cache:
-            heading_cache[p] = {h.strip() for h in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", read(vault, p), re.M)}
+            text = read(vault, p, strict=False)
+            heading_cache[p] = {norm_heading(h) for h in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", text, re.M)}
         return heading_cache[p]
 
     errors, warnings = [], []
@@ -166,18 +197,22 @@ def main():
         for fp in paths:
             if os.path.basename(fp) == "settings.local.json":
                 continue
-            with open(fp, encoding="utf-8") as fh:
+            with open(fp, encoding="utf-8", errors="replace") as fh:
                 placeholders(os.path.relpath(fp, project).replace(os.sep, "/"), fh.read(), False, note=False)
 
     for p in files:
         if p in ("CLAUDE.md", "AGENTS.md"):
             continue  # agent files at the vault root: scanned as --extra, not notes
-        if p.endswith(".md") and not p.endswith(".excalidraw.md"):
-            placeholders(p, read(vault, p), p.startswith(a.templates + "/"))
         if not p.endswith(".md"):
             continue
         is_drawing = p.endswith(".excalidraw.md")
-        text = read(vault, p)
+        try:
+            text = read(vault, p)
+        except NotUtf8 as e:
+            errors.append(f"ENCODING {p}: {e}")
+            continue
+        if not is_drawing:
+            placeholders(p, text, p.startswith(a.templates + "/"))
         fm_block, body = split_frontmatter(text)
         in_templates = p.startswith(a.templates + "/")
         if "/" not in p and p not in allowed_root and not is_drawing:
@@ -205,7 +240,7 @@ def main():
         scan = re.sub(r"```.*?```", "", body, flags=re.S)
         scan = re.sub(r"`[^`\n]*`", "", scan)
         scan = re.sub(r"%%.*?%%", "", scan, flags=re.S)
-        for m in re.finditer(r"!?\[\[([^\]|#^]*)(#[^\]|]*)?(?:\|[^\]]*)?\]\]", scan):
+        for m in LINK.finditer(scan):
             target, head = m.group(1).strip(), m.group(2)
             if target:
                 key = target.split("/")[-1].lower()
@@ -217,15 +252,16 @@ def main():
             else:
                 tp = p
             if head and tp.endswith(".md") and not tp.endswith(".excalidraw.md"):
-                h = head[1:].strip()
-                if h and h not in headings(tp):
+                # [[note#A#B]] is subheading B under A: every part must exist; ^id is a block
+                parts = [x.strip() for x in head.split("#") if x.strip()]
+                if any(not x.startswith("^") and norm_heading(x) not in headings(tp) for x in parts):
                     errors.append(f"HEADING  {p} -> {m.group(0)}")
 
     for p in files:
         if p.endswith(".base"):
             if yaml:
                 try:
-                    yaml.safe_load(read(vault, p))
+                    yaml.safe_load(read(vault, p, strict=False))
                 except Exception as e:  # noqa: BLE001
                     errors.append(f"BASE     {p}: {str(e).splitlines()[0]}")
 
